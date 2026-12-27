@@ -1,0 +1,48 @@
+name: Compilar Zigg Record
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar PyInstaller
+        run: python -m pip install --upgrade pyinstaller
+
+      - name: Descargar ffmpeg
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile ffmpeg.zip
+          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg_tmp
+          $bin = Get-ChildItem ffmpeg_tmp -Recurse -Filter ffmpeg.exe | Select-Object -First 1
+          New-Item -ItemType Directory -Force -Path ffmpeg | Out-Null
+          Copy-Item $bin.FullName ffmpeg\ffmpeg.exe
+
+      - name: Compilar la app
+        run: python -m PyInstaller --noconfirm --clean --windowed --name Zigg run_zigg.py
+
+      - name: Añadir ffmpeg al paquete
+        run: xcopy /E /I /Y ffmpeg dist\Zigg\ffmpeg
+
+      - name: Instalar Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Crear instalador
+        shell: pwsh
+        run: '& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" zigg_setup.iss'
+
+      - name: Subir resultados
+        uses: actions/upload-artifact@v4
+        with:
+          name: Zigg-Record
+          path: |
+            Output/ZiggRecord-Setup.exe
+            dist/Zigg/
